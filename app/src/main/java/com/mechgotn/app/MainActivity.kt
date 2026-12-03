@@ -34,6 +34,8 @@ fun MechgoApp() {
     var signedIn by remember { mutableStateOf(auth.currentUser != null) }
     var currentPage by remember { mutableStateOf("Home") }
     var isAdmin by remember { mutableStateOf(false) }
+    var isMechanic by remember { mutableStateOf(false) }
+    var mechanicWorkshopName by remember { mutableStateOf("") }
     var cloudBookings by remember { mutableStateOf<List<CloudBooking>>(emptyList()) }
     var cloudBookingsLoaded by remember { mutableStateOf(false) }
     var cloudError by remember { mutableStateOf("") }
@@ -45,12 +47,19 @@ fun MechgoApp() {
 
     LaunchedEffect(signedIn, uid) {
         isAdmin = false
+        isMechanic = false
+        mechanicWorkshopName = ""
         if (signedIn && uid != null) {
             try {
                 val profile = cloud.collection("users").document(uid).get().await()
-                isAdmin = profile.getString("role") == "admin"
+                val role = profile.getString("role") ?: "customer"
+                isAdmin = role == "admin"
+                isMechanic = role == "mechanic"
+                mechanicWorkshopName = profile.getString("workshopName") ?: ""
+                if (isMechanic) currentPage = "Mechanic Dashboard"
             } catch (_: Exception) {
                 isAdmin = false
+                isMechanic = false
             }
         }
     }
@@ -95,15 +104,34 @@ fun MechgoApp() {
     Scaffold(
         bottomBar = {
             NavigationBar {
-                NavigationBarItem(selected = currentPage == "Home", onClick = { currentPage = "Home" }, icon = { Text("🏠") }, label = { Text("Home") })
-                NavigationBarItem(selected = currentPage == "My Bookings", onClick = { currentPage = "My Bookings" }, icon = { Text("📋") }, label = { Text("Bookings") })
-                NavigationBarItem(selected = currentPage == "My Profile", onClick = { currentPage = "My Profile" }, icon = { Text("👤") }, label = { Text("Profile") })
+                if (isMechanic) {
+                    NavigationBarItem(
+                        selected = currentPage == "Mechanic Dashboard",
+                        onClick = { currentPage = "Mechanic Dashboard" },
+                        icon = { Text("🔧") },
+                        label = { Text("Dashboard") }
+                    )
+                    NavigationBarItem(selected = currentPage == "My Profile", onClick = { currentPage = "My Profile" }, icon = { Text("👤") }, label = { Text("Profile") })
+                } else {
+                    NavigationBarItem(selected = currentPage == "Home", onClick = { currentPage = "Home" }, icon = { Text("🏠") }, label = { Text("Home") })
+                    NavigationBarItem(selected = currentPage == "My Bookings", onClick = { currentPage = "My Bookings" }, icon = { Text("📋") }, label = { Text("Bookings") })
+                    NavigationBarItem(selected = currentPage == "My Profile", onClick = { currentPage = "My Profile" }, icon = { Text("👤") }, label = { Text("Profile") })
+                }
                 if (isAdmin) NavigationBarItem(selected = currentPage == "Admin", onClick = { currentPage = "Admin" }, icon = { Text("🛠️") }, label = { Text("Admin") })
             }
         }
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (currentPage) {
+                "Mechanic Dashboard" -> if (isMechanic) {
+                    MechanicDashboardScreen(
+                        mechanicUid = uid ?: "",
+                        workshopName = mechanicWorkshopName,
+                        onBack = { currentPage = "Home" }
+                    )
+                } else {
+                    SimplePage("Mechanic access required", "🔒", "Please sign in with a mechanic account.", { currentPage = "Home" })
+                }
                 "Home" -> HomeScreen(services = services, onSelect = { currentPage = it })
                 "My Bookings" -> MyBookingsScreen(
                     bookings = if (cloudBookingsLoaded) cloudBookings else localBookings.map { booking ->
