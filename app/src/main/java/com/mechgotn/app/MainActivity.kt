@@ -136,7 +136,11 @@ fun MechgoApp() {
                 }
                 "Admin" -> if (isAdmin) AdminScreen(onBack = { currentPage = "Home" })
                            else SimplePage("Admin access denied", "🔒", "Your account is not an administrator.", { currentPage = "Home" })
-                "Mechanic" -> MechanicBookingScreen(\n                    ownerUid = uid ?: "",\n                    onBack = { currentPage = "Home" }\n                )\n                "Bike Service" -> BikeBookingScreen(
+                "Mechanic" -> MechanicBookingScreen(
+                    ownerUid = uid ?: "",
+                    onBack = { currentPage = "Home" }
+                )
+                "Bike Service" -> BikeBookingScreen(
                     onBack = { currentPage = "Home" },
                     onConfirm = { booking ->
                         bookingDao.insertBooking(booking)
