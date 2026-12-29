@@ -13,7 +13,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -29,7 +28,6 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun MechgoApp() {
-    val context = LocalContext.current
     val auth = remember { com.google.firebase.auth.FirebaseAuth.getInstance() }
     val cloud = remember { com.google.firebase.firestore.FirebaseFirestore.getInstance() }
     var signedIn by remember { mutableStateOf(auth.currentUser != null) }
