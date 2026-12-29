@@ -5,28 +5,101 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function userProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
     function isAdmin() {
+      return signedIn() && userProfile().role == "admin";
+    }
+
+    function isVerifiedMechanic() {
       return signedIn()
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "admin";
+        && userProfile().role == "mechanic"
+        && userProfile().verified == true;
     }
 
     match /users/{userId} {
+      // Users may register as customers or mechanics, never as administrators.
       allow create: if signedIn()
         && request.auth.uid == userId
-        && !request.resource.data.keys().hasAny(["role"]);
+        && request.resource.data.role in ["customer", "mechanic"]
+        && request.resource.data.email is string
+        && (
+          request.resource.data.role == "customer"
+          || (
+            request.resource.data.role == "mechanic"
+            && request.resource.data.verified == false
+            && request.resource.data.workshopName is string
+            && request.resource.data.phone is string
+            && request.resource.data.address is string
+          )
+        );
+
       allow read: if signedIn() && (request.auth.uid == userId || isAdmin());
+
+      // A user cannot change their role, email, or verification status.
       allow update: if signedIn()
         && request.auth.uid == userId
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(["role", "email"]);
+        && !request.resource.data.diff(resource.data)
+          .affectedKeys().hasAny(["role", "email", "verified"]);
+
       allow delete: if isAdmin();
     }
 
     match /bookings/{bookingId} {
+      // A customer can only create a booking for their own account.
       allow create: if signedIn()
-        && request.resource.data.ownerUid == request.auth.uid;
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.status == "Pending"
+        && !request.resource.data.keys().hasAny(["mechanicUid", "mechanicName"]);
+
+      // Mechanics can only read mechanic-service requests after verification.
       allow read: if signedIn()
-        && (resource.data.ownerUid == request.auth.uid || isAdmin());
-      allow update, delete: if isAdmin();
+        && (
+          resource.data.ownerUid == request.auth.uid
+          || isAdmin()
+          || (isVerifiedMechanic() && resource.data.serviceCategory == "Mechanic")
+        );
+
+      // Admins manage all bookings. Verified mechanics can accept an open
+      // mechanic job, progress their own job, or mark it completed.
+      allow update: if isAdmin()
+        || (
+          isVerifiedMechanic()
+          && resource.data.serviceCategory == "Mechanic"
+          && resource.data.status == "Pending"
+          && resource.data.get("mechanicUid", "") == ""
+          && request.resource.data.mechanicUid == request.auth.uid
+          && request.resource.data.status == "Accepted"
+          && request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly(["status", "mechanicUid", "mechanicName"])
+        )
+        || (
+          isVerifiedMechanic()
+          && resource.data.mechanicUid == request.auth.uid
+          && (
+            (resource.data.status == "Accepted" && request.resource.data.status == "In Progress")
+            || (resource.data.status == "In Progress" && request.resource.data.status == "Completed")
+          )
+          && request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly(["status"])
+        )
+        || (
+          isVerifiedMechanic()
+          && resource.data.serviceCategory == "Mechanic"
+          && resource.data.status == "Pending"
+          && resource.data.get("mechanicUid", "") == ""
+          && request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly(["rejectedBy"])
+          && request.resource.data.rejectedBy is list
+          && request.resource.data.rejectedBy.size()
+            == resource.data.get("rejectedBy", []).size() + 1
+          && request.resource.data.rejectedBy.hasAll(resource.data.get("rejectedBy", []))
+          && request.resource.data.rejectedBy.hasAny([request.auth.uid])
+        );
+
+      allow delete: if isAdmin();
     }
   }
 }
