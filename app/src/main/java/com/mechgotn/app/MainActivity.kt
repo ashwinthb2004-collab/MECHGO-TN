@@ -191,7 +191,7 @@ fun MechgoApp() {
                         ).await()
                     }
                 )
-                else -> ServiceScreen(serviceName = currentPage, onBack = { currentPage = "Home" })
+                else -> ServiceScreen(serviceName = currentPage, ownerUid = uid.orEmpty(), onBack = { currentPage = "Home" })
             }
         }
     }
@@ -334,15 +334,112 @@ fun SimplePage(
 @Composable
 fun ServiceScreen(
     serviceName: String,
+    ownerUid: String,
     onBack: () -> Unit
 ) {
+    val cloud = remember { com.google.firebase.firestore.FirebaseFirestore.getInstance() }
+    val scope = rememberCoroutineScope()
+    var vehicleType by remember { mutableStateOf("Car") }
+    var brand by remember { mutableStateOf("") }
+    var model by remember { mutableStateOf("") }
+    var serviceMode by remember { mutableStateOf("Workshop") }
+    var customerName by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var address by remember { mutableStateOf("") }
+    var bookingDate by remember { mutableStateOf("") }
+    var bookingTime by remember { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
+    var submitted by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+
     Column(
-        modifier = Modifier.fillMaxSize().background(Color(0xFFF5F7FA)).padding(20.dp)
+        modifier = Modifier.fillMaxSize().background(Color(0xFFF5F7FA))
+            .verticalScroll(rememberScrollState()).padding(20.dp)
     ) {
-        Button(onClick = onBack) { Text("← Back") }
-        Spacer(modifier = Modifier.height(30.dp))
-        Text(text = serviceName, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        Spacer(modifier = Modifier.height(12.dp))
-        Text("This service section is coming soon.", fontSize = 16.sp, color = Color.Gray)
+        TextButton(onClick = onBack) { Text("← Back to Home") }
+        Text(serviceName, fontSize = 27.sp, fontWeight = FontWeight.Bold, color = Color(0xFF123B70))
+        Text("Request a service appointment with MECHGO TN.", color = Color.Gray)
+        Spacer(Modifier.height(18.dp))
+        Text("Vehicle type", fontWeight = FontWeight.SemiBold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("Car", "EV").forEach { option ->
+                FilterChip(
+                    selected = vehicleType == option,
+                    onClick = { vehicleType = option },
+                    label = { Text(option) }
+                )
+            }
+        }
+        Row {
+            listOf("Workshop", "Home Service").forEach { option ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = serviceMode == option, onClick = { serviceMode = option })
+                    Text(option)
+                }
+            }
+        }
+        OutlinedTextField(brand, { brand = it }, label = { Text("Vehicle brand") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(model, { model = it }, label = { Text("Vehicle model") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(customerName, { customerName = it }, label = { Text("Your name") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(
+            phone, { phone = it.filter(Char::isDigit).take(10) },
+            label = { Text("10-digit mobile number") }, modifier = Modifier.fillMaxWidth()
+        )
+        OutlinedTextField(
+            address, { address = it }, label = { Text("Address / preferred workshop area") },
+            modifier = Modifier.fillMaxWidth(), minLines = 2
+        )
+        OutlinedTextField(bookingDate, { bookingDate = it }, label = { Text("Date (DD/MM/YYYY)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(bookingTime, { bookingTime = it }, label = { Text("Preferred time") }, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(16.dp))
+        Button(
+            enabled = !saving && !submitted && ownerUid.isNotBlank() &&
+                brand.isNotBlank() && model.isNotBlank() && customerName.isNotBlank() &&
+                phone.length == 10 && address.isNotBlank() && bookingDate.isNotBlank() && bookingTime.isNotBlank(),
+            onClick = {
+                scope.launch {
+                    saving = true
+                    error = ""
+                    try {
+                        cloud.collection("bookings").add(
+                            mapOf(
+                                "ownerUid" to ownerUid,
+                                "serviceCategory" to serviceName,
+                                "serviceMode" to serviceMode,
+                                "vehicleType" to vehicleType,
+                                "brand" to brand.trim(),
+                                "model" to model.trim(),
+                                "serviceType" to serviceName,
+                                "customerName" to customerName.trim(),
+                                "phone" to phone,
+                                "address" to address.trim(),
+                                "bookingDate" to bookingDate.trim(),
+                                "bookingTime" to bookingTime.trim(),
+                                "status" to "Pending",
+                                "createdAt" to com.google.firebase.firestore.FieldValue.serverTimestamp()
+                            )
+                        ).await()
+                        submitted = true
+                    } catch (e: Exception) {
+                        error = e.localizedMessage ?: "Could not save your booking."
+                    } finally {
+                        saving = false
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (saving) "SAVING..." else "REQUEST BOOKING")
+        }
+        if (error.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Text(error, color = MaterialTheme.colorScheme.error)
+        }
+        if (submitted) {
+            Spacer(Modifier.height(12.dp))
+            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFE5F5E9))) {
+                Text("Your $serviceName request is booked and is now Pending.", modifier = Modifier.padding(16.dp))
+            }
+        }
     }
 }
