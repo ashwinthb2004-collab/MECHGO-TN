@@ -10,23 +10,82 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "admin";
     }
 
+    function isMechanic() {
+      return signedIn()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "mechanic";
+    }
+
     match /users/{userId} {
       allow create: if signedIn()
         && request.auth.uid == userId
-        && !request.resource.data.keys().hasAny(["role"]);
+        && request.resource.data.keys().hasOnly([
+          "name", "email", "role", "createdAt",
+          "workshopName", "phone", "address", "verified"
+        ])
+        && request.resource.data.name is string
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.role in ["customer", "mechanic"]
+        && (
+          request.resource.data.role == "customer"
+          || (
+            request.resource.data.workshopName is string
+            && request.resource.data.phone is string
+            && request.resource.data.address is string
+            && request.resource.data.verified == false
+          )
+        );
       allow read: if signedIn() && (request.auth.uid == userId || isAdmin());
       allow update: if signedIn()
         && request.auth.uid == userId
-        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(["role", "email"]);
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          "name", "workshopName", "phone", "address"
+        ]);
       allow delete: if isAdmin();
     }
 
     match /bookings/{bookingId} {
       allow create: if signedIn()
-        && request.resource.data.ownerUid == request.auth.uid;
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.status == "Pending";
       allow read: if signedIn()
-        && (resource.data.ownerUid == request.auth.uid || isAdmin());
-      allow update, delete: if isAdmin();
+        && (
+          resource.data.ownerUid == request.auth.uid
+          || isAdmin()
+          || (isMechanic() && resource.data.serviceCategory == "Mechanic")
+        );
+      allow update: if isAdmin()
+        || (
+          isMechanic()
+          && resource.data.serviceCategory == "Mechanic"
+          && (
+            (
+              resource.data.status == "Pending"
+              && resource.data.get("mechanicUid", "") == ""
+              && request.resource.data.status == "Accepted"
+              && request.resource.data.mechanicUid == request.auth.uid
+              && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(["status", "mechanicUid", "mechanicName"])
+            )
+            || (
+              resource.data.status == "Pending"
+              && request.resource.data.status == "Pending"
+              && request.resource.data.diff(resource.data).affectedKeys()
+                .hasOnly(["rejectedBy"])
+              && request.auth.uid in request.resource.data.rejectedBy
+            )
+            || (
+              resource.data.mechanicUid == request.auth.uid
+              && (
+                (resource.data.status == "Accepted" && request.resource.data.status == "In Progress")
+                || (resource.data.status == "In Progress" && request.resource.data.status == "Completed")
+              )
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status"])
+            )
+          )
+        );
+      allow delete: if isAdmin();
     }
   }
 }
