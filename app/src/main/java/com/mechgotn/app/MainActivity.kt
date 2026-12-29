@@ -35,6 +35,7 @@ fun MechgoApp() {
     var currentPage by remember { mutableStateOf("Home") }
     var isAdmin by remember { mutableStateOf(false) }
     var isMechanic by remember { mutableStateOf(false) }
+    var mechanicApprovalPending by remember { mutableStateOf(false) }
     var mechanicWorkshopName by remember { mutableStateOf("") }
     var cloudBookings by remember { mutableStateOf<List<CloudBooking>>(emptyList()) }
     var cloudBookingsLoaded by remember { mutableStateOf(false) }
@@ -48,18 +49,22 @@ fun MechgoApp() {
     LaunchedEffect(signedIn, uid) {
         isAdmin = false
         isMechanic = false
+        mechanicApprovalPending = false
         mechanicWorkshopName = ""
         if (signedIn && uid != null) {
             try {
                 val profile = cloud.collection("users").document(uid).get().await()
                 val role = profile.getString("role") ?: "customer"
                 isAdmin = role == "admin"
-                isMechanic = role == "mechanic"
+                val approvedMechanic = role == "mechanic" && profile.getBoolean("verified") == true
+                isMechanic = approvedMechanic
+                mechanicApprovalPending = role == "mechanic" && !approvedMechanic
                 mechanicWorkshopName = profile.getString("workshopName") ?: ""
                 if (isMechanic) currentPage = "Mechanic Dashboard"
             } catch (_: Exception) {
                 isAdmin = false
                 isMechanic = false
+                mechanicApprovalPending = false
             }
         }
     }
@@ -143,6 +148,10 @@ fun MechgoApp() {
                 "My Profile" -> Column(Modifier.fillMaxSize().padding(20.dp)) {
                     Text("My Profile", fontSize = 26.sp, fontWeight = FontWeight.Bold)
                     Text(auth.currentUser?.email ?: "")
+                    if (mechanicApprovalPending) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("Your mechanic account is waiting for admin approval.", color = Color(0xFF9A5B00))
+                    }
                     Spacer(Modifier.height(20.dp))
                     Button(onClick = {
                         auth.signOut()
