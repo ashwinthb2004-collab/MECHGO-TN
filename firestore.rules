@@ -12,7 +12,8 @@ service cloud.firestore {
 
     function isMechanic() {
       return signedIn()
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "mechanic";
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "mechanic"
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get("verified", false) == true;
     }
 
     match /users/{userId} {
@@ -35,13 +36,20 @@ service cloud.firestore {
           )
         );
       allow read: if signedIn() && (request.auth.uid == userId || isAdmin());
-      allow update: if signedIn()
-        && request.auth.uid == userId
-        && request.resource.data.role == resource.data.role
-        && request.resource.data.email == resource.data.email
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          "name", "workshopName", "phone", "address"
-        ]);
+      allow update: if (
+          signedIn()
+          && request.auth.uid == userId
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.email == resource.data.email
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            "name", "workshopName", "phone", "address"
+          ])
+        ) || (
+          isAdmin()
+          && resource.data.role == "mechanic"
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["verified"])
+          && request.resource.data.verified is bool
+        );
       allow delete: if isAdmin();
     }
 
