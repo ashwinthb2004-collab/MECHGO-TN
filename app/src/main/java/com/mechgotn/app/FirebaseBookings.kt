@@ -14,7 +14,11 @@ data class CloudBooking(
     val address: String,
     val bookingDate: String,
     val bookingTime: String,
-    val status: String
+    val status: String,
+    val mechanicName: String = "",
+    val quoteAmount: Long? = null,
+    val quoteNote: String = "",
+    val quoteStatus: String = ""
 )
 
 fun DocumentSnapshot.toCloudBooking(): CloudBooking? {
@@ -31,6 +35,10 @@ fun DocumentSnapshot.toCloudBooking(): CloudBooking? {
         address = getString("address") ?: "",
         bookingDate = getString("bookingDate") ?: "",
         bookingTime = getString("bookingTime") ?: "",
-        status = getString("status") ?: "Pending"
+        status = getString("status") ?: "Pending",
+        mechanicName = getString("mechanicName") ?: "",
+        quoteAmount = getLong("quoteAmount"),
+        quoteNote = getString("quoteNote") ?: "",
+        quoteStatus = getString("quoteStatus") ?: ""
     )
 }
