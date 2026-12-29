@@ -72,6 +72,7 @@ fun MechgoApp() {
                 .addSnapshotListener { snapshot, error ->
                     if (error != null) {
                         cloudError = error.localizedMessage ?: "Cloud sync failed."
+                        cloudBookingsLoaded = true
                     } else {
                         cloudError = ""
                         cloudBookings = snapshot?.documents?.mapNotNull { it.toCloudBooking() } ?: emptyList()
@@ -134,22 +135,9 @@ fun MechgoApp() {
                 }
                 "Home" -> HomeScreen(services = services, onSelect = { currentPage = it })
                 "My Bookings" -> MyBookingsScreen(
-                    bookings = if (cloudBookingsLoaded) cloudBookings else localBookings.map { booking ->
-                        CloudBooking(
-                            id = "local-${booking.id}",
-                            ownerUid = uid.orEmpty(),
-                            serviceMode = booking.serviceMode,
-                            brand = booking.brand,
-                            model = booking.model,
-                            serviceType = booking.serviceType,
-                            customerName = booking.customerName,
-                            phone = booking.phone,
-                            address = booking.address,
-                            bookingDate = booking.bookingDate,
-                            bookingTime = booking.bookingTime,
-                            status = "Pending"
-                        )
-                    },
+                    bookings = cloudBookings,
+                    loading = !cloudBookingsLoaded,
+                    error = cloudError,
                     onBack = { currentPage = "Home" }
                 )
                 "My Profile" -> Column(Modifier.fillMaxSize().padding(20.dp)) {
@@ -250,6 +238,8 @@ fun HomeScreen(
 @Composable
 fun MyBookingsScreen(
     bookings: List<CloudBooking>,
+    loading: Boolean,
+    error: String,
     onBack: () -> Unit
 ) {
     Column(
@@ -259,7 +249,12 @@ fun MyBookingsScreen(
         TextButton(onClick = onBack) { Text("← Back to Home") }
         Text("My Bookings", fontSize = 27.sp, fontWeight = FontWeight.Bold, color = Color(0xFF123B70))
         Spacer(Modifier.height(18.dp))
-        if (bookings.isEmpty()) {
+        if (loading) {
+            CircularProgressIndicator()
+            Text("Loading your bookings…", modifier = Modifier.padding(top = 12.dp))
+        } else if (error.isNotBlank()) {
+            Text(error, color = MaterialTheme.colorScheme.error)
+        } else if (bookings.isEmpty()) {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(24.dp),
