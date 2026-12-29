@@ -39,10 +39,13 @@ service cloud.firestore {
       allow read: if signedIn() && (request.auth.uid == userId || isAdmin());
 
       // A user cannot change their role, email, or verification status.
-      allow update: if signedIn()
-        && request.auth.uid == userId
-        && !request.resource.data.diff(resource.data)
-          .affectedKeys().hasAny(["role", "email", "verified"]);
+      allow update: if isAdmin()
+        || (
+          signedIn()
+          && request.auth.uid == userId
+          && !request.resource.data.diff(resource.data)
+            .affectedKeys().hasAny(["role", "email", "verified"])
+        );
 
       allow delete: if isAdmin();
     }
@@ -78,6 +81,26 @@ service cloud.firestore {
         || (
           isVerifiedMechanic()
           && resource.data.mechanicUid == request.auth.uid
+          && resource.data.status == "Accepted"
+          && resource.data.get("quoteStatus", "") == ""
+          && request.resource.data.quoteAmount is int
+          && request.resource.data.quoteAmount > 0
+          && request.resource.data.quoteStatus == "Pending"
+          && request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly(["quoteAmount", "quoteNote", "quoteStatus", "quoteSubmittedAt"])
+        )
+        || (
+          signedIn()
+          && resource.data.ownerUid == request.auth.uid
+          && resource.data.quoteStatus == "Pending"
+          && request.resource.data.quoteStatus in ["Approved", "Rejected"]
+          && request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly(["quoteStatus"])
+        )
+        || (
+          isVerifiedMechanic()
+          && resource.data.mechanicUid == request.auth.uid
+          && resource.data.quoteStatus == "Approved"
           && (
             (resource.data.status == "Accepted" && request.resource.data.status == "In Progress")
             || (resource.data.status == "In Progress" && request.resource.data.status == "Completed")
