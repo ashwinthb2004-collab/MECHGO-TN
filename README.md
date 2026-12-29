@@ -22,9 +22,9 @@ The service categories share a booking form. Dispatch, maps, payments, chat, pus
 4. Create a Cloud Firestore database.
 5. Deploy the rules in `firestore.rules` to that Firebase project. For example, use the Firebase CLI from the project directory:
    ```sh
-   firebase deploy --only firestore:rules
+   firebase deploy --only firestore:rules --project mechgo-tn
    ```
-6. Create the first admin account through the app. In Firebase Console or a trusted Admin SDK environment, set that account's `users/{uid}` profile field `role` to `admin`. The client app intentionally cannot grant admin access or change roles. Do not ship an admin credential in the app.
+6. For a different Firebase project, replace `mechgo-tn` in the deploy command with that project's ID. Create the first admin account through the app. In Firebase Console or a trusted Admin SDK environment, set that account's `users/{uid}` profile field `role` to `admin`. The client app intentionally cannot grant admin access or change roles. Do not ship an admin credential in the app.
 7. Sign in as admin, then approve mechanic profiles in the Admin dashboard. Until approved, mechanics cannot read mechanic requests or change booking status.
 
 The Android Firebase config identifies the client project and is not a substitute for Firestore security rules. Never put service-account credentials in the Android app.
