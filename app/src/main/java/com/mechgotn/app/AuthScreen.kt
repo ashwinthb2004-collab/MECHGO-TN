@@ -129,7 +129,10 @@ fun AuthScreen(onAuthenticated: () -> Unit) {
                                     .addOnCompleteListener { saved ->
                                         busy = false
                                         if (saved.isSuccessful) onAuthenticated()
-                                        else error = saved.exception?.localizedMessage ?: "Could not save profile."
+                                        else {
+                                            auth.signOut()
+                                            error = saved.exception?.localizedMessage ?: "Could not save profile."
+                                        }
                                     }
                             } else {
                                 busy = false
