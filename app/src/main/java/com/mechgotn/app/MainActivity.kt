@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
 class MainActivity : ComponentActivity() {
@@ -252,6 +253,10 @@ fun MyBookingsScreen(
     bookings: List<CloudBooking>,
     onBack: () -> Unit
 ) {
+    val db = remember { com.google.firebase.firestore.FirebaseFirestore.getInstance() }
+    val scope = rememberCoroutineScope()
+    var quoteActionMessage by remember { mutableStateOf("") }
+
     Column(
         modifier = Modifier.fillMaxSize().background(Color(0xFFF5F7FA))
             .verticalScroll(rememberScrollState()).padding(20.dp)
@@ -303,6 +308,46 @@ fun MyBookingsScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF123B70)
                             )
+                        }
+
+                        if (booking.mechanicName.isNotBlank()) {
+                            Spacer(Modifier.height(8.dp))
+                            Text("Mechanic: ${booking.mechanicName}", fontWeight = FontWeight.SemiBold)
+                        }
+                        if (booking.quoteAmount != null) {
+                            Spacer(Modifier.height(8.dp))
+                            Text("Mechanic quotation: ₹${booking.quoteAmount}", fontWeight = FontWeight.Bold)
+                            if (booking.quoteNote.isNotBlank()) Text("Details: ${booking.quoteNote}")
+                            Text("Quotation status: ${booking.quoteStatus.ifBlank { "Not submitted" }}")
+                            if (booking.quoteStatus == "Pending") {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(onClick = {
+                                        scope.launch {
+                                            try {
+                                                db.collection("bookings").document(booking.id)
+                                                    .update("quoteStatus", "Approved").await()
+                                                quoteActionMessage = "Quotation approved."
+                                            } catch (e: Exception) {
+                                                quoteActionMessage = e.localizedMessage ?: "Could not approve quotation."
+                                            }
+                                        }
+                                    }) { Text("APPROVE QUOTE") }
+                                    OutlinedButton(onClick = {
+                                        scope.launch {
+                                            try {
+                                                db.collection("bookings").document(booking.id)
+                                                    .update("quoteStatus", "Rejected").await()
+                                                quoteActionMessage = "Quotation rejected."
+                                            } catch (e: Exception) {
+                                                quoteActionMessage = e.localizedMessage ?: "Could not reject quotation."
+                                            }
+                                        }
+                                    }) { Text("REJECT") }
+                                }
+                            }
+                        }
+                        if (quoteActionMessage.isNotBlank()) {
+                            Text(quoteActionMessage, color = Color(0xFF167A35))
                         }
                     }
                 }
