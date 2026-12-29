@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
 class MainActivity : ComponentActivity() {
@@ -41,9 +42,6 @@ fun MechgoApp() {
     var cloudBookingsLoaded by remember { mutableStateOf(false) }
     var cloudError by remember { mutableStateOf("") }
 
-    val database = remember(context) { BookingDatabase.getDatabase(context) }
-    val bookingDao = remember(database) { database.bookingDao() }
-    val localBookings by bookingDao.getAllBookings().collectAsState(initial = emptyList())
     val uid = auth.currentUser?.uid
 
     LaunchedEffect(signedIn, uid) {
@@ -168,7 +166,6 @@ fun MechgoApp() {
                 "Bike Service" -> BikeBookingScreen(
                     onBack = { currentPage = "Home" },
                     onConfirm = { booking ->
-                        bookingDao.insertBooking(booking)
                         val currentUid = auth.currentUser?.uid ?: throw IllegalStateException("Please login again.")
                         cloud.collection("bookings").add(
                             mapOf(
